@@ -11,40 +11,47 @@ def hsv(h, s, v):
     return r, g, b
 
 
-def seg_dist(px, py, x1, y1, x2, y2):
-    dx, dy = x2 - x1, y2 - y1
-    L2 = dx * dx + dy * dy
-    t = 0.0 if L2 == 0 else max(0.0, min(1.0, ((px - x1) * dx + (py - y1) * dy) / L2))
-    cx, cy = x1 + t * dx, y1 + t * dy
-    return math.hypot(px - cx, py - cy)
-
-
 def sample(px, py, size):
-    """返回 (r,g,b,a) 0-255。"""
-    c = (size - 1) / 2.0
-    R = size * 0.455
-    dx, dy = px - c, py - c
-    d = math.hypot(dx, dy)
-    if d > R:
-        return 0, 0, 0, 0
-    ang = (math.atan2(dy, dx) / (2 * math.pi) + 0.5) % 1.0
-    hue = 320 + ang * 90
-    r, g, b = hsv(hue, 0.85 - 0.45 * (d / R) ** 2, 1.0)
-    # 外描边
-    if d > R - size * 0.075:
-        r, g, b = hsv(hue + 10, 0.80, 0.30)
-    else:
-        # 指针：10 点 / 2 点方向
-        w = size * 0.075
-        lw = size * 0.30
-        a1 = math.radians(-140)
-        a2 = math.radians(-25)
-        if (seg_dist(px, py, c, c, c + math.cos(a1) * lw, c + math.sin(a1) * lw) < w or
-                seg_dist(px, py, c, c, c + math.cos(a2) * lw, c + math.sin(a2) * lw) < w):
-            r, g, b = 1.0, 1.0, 1.0
-        elif d < size * 0.055:
-            r, g, b = 1.0, 0.96, 0.72
-    return int(r * 255), int(g * 255), int(b * 255), 255
+    """返回 (r,g,b,a) 0-255。画一颗番茄：果身 + 绿萼 + 果柄。"""
+    s = float(size)
+    # ---- 果身：超椭圆 ----
+    bx, by = 0.500 * s, 0.580 * s
+    rx, ry = 0.437 * s, 0.376 * s
+    dx, dy = (px - bx) / rx, (py - by) / ry
+    n = 2.35
+    dn = (abs(dx) ** n + abs(dy) ** n) ** (1.0 / n)   # 1.0 = 边界
+
+    # ---- 绿萼：7 瓣星形 ----
+    cx, cy = 0.500 * s, 0.252 * s
+    ex, ey = (px - cx) / s, (py - cy) / s
+    er = math.hypot(ex, ey)
+    eth = math.atan2(ey, ex)
+    leaf_r = 0.172 * (0.42 + 0.58 * abs(math.cos(3.5 * (eth + 0.30))))
+    in_leaf = er < leaf_r and ey < 0.052
+
+    # ---- 果柄 ----
+    in_stem = abs(px - 0.500 * s) < 0.030 * s and 0.042 * s < py < 0.250 * s
+
+    if in_leaf or in_stem:
+        # 绿色，靠边一圈描深绿
+        edge = (er > leaf_r * 0.78) if in_leaf else (abs(px - 0.500 * s) > 0.019 * s or py < 0.062 * s)
+        g = hsv(96, 0.62, 0.62) if edge else hsv(100, 0.55, 0.86)
+        shade = 1.0 - 0.18 * max(0.0, (px - 0.5 * s) / s)
+        r, gg, b = (min(1.0, c * shade) for c in g)
+        return int(r * 255), int(gg * 255), int(b * 255), 255
+
+    if dn < 1.0:
+        if dn > 0.945:                        # 深红描边
+            r, g, b = hsv(357, 0.92, 0.36)
+        else:
+            # 左亮右暗的球面渐变 + 上缘微亮
+            k = max(0.0, min(1.0, (dx + 1.0) / 2.0))
+            v = 1.0 - 0.32 * k
+            v = min(1.0, v + 0.10 * max(0.0, -dy))
+            r, g, b = hsv(2, 0.90, v)
+        return int(r * 255), int(g * 255), int(b * 255), 255
+
+    return 0, 0, 0, 0
 
 
 def render(size, ss=3):
@@ -75,7 +82,7 @@ def render(size, ss=3):
     return header + pixels + mask
 
 
-def build(path, sizes=(64, 48, 32, 16)):
+def build(path, sizes=(256, 128, 64, 48, 32, 16)):
     images = [(s, render(s)) for s in sizes]
     out = bytearray()
     out += struct.pack("<HHH", 0, 1, len(images))
