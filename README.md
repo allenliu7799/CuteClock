@@ -29,7 +29,7 @@
 ## 快速开始
 
 ```bat
-git clone https://github.com/alllenliu7799/CuteClock.git
+git clone https://github.com/allenliu7799/CuteClock.git
 cd CuteClock
 ```
 
